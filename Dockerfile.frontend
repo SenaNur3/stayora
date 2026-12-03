@@ -1,0 +1,18 @@
+FROM node:24-bookworm-slim AS build
+WORKDIR /app
+ARG APP
+COPY package.json package-lock.json ./
+COPY apps/web/package.json apps/web/package.json
+COPY apps/admin/package.json apps/admin/package.json
+RUN npm ci --no-audit --no-fund
+COPY shared shared
+COPY apps apps
+RUN npm run build --workspace="stayora-${APP}" && cp -a "apps/${APP}/.output" /output
+
+FROM node:24-bookworm-slim
+WORKDIR /app
+ENV NODE_ENV=production NITRO_HOST=0.0.0.0 NITRO_PORT=3000
+COPY --from=build --chown=node:node /output ./
+USER node
+EXPOSE 3000
+CMD ["node", "server/index.mjs"]

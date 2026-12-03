@@ -1,0 +1,139 @@
+<script setup lang="ts">
+import { date, labels, money, today, type Booking, type HotelCard, type Notice, type Page, type Status, type User } from '@shared/contracts'
+import { message, useSession } from '@shared/session'
+useHead({ title: 'Hesabım' })
+const route = useRoute()
+const api = useApi()
+const session = useSession()
+const config = useRuntimeConfig()
+const favorite = useFavorites()
+const tabs = { bookings: 'Rezervasyonlar', favorites: 'Favoriler', notifications: 'Bildirimler', profile: 'Profil', password: 'Şifre' }
+type Tab = keyof typeof tabs
+const tab = computed<Tab>(() => Object.hasOwn(tabs, String(route.query.tab)) ? route.query.tab as Tab : 'bookings')
+const bookings = ref<Page<Booking>>()
+const hotels = ref<HotelCard[]>([])
+const notices = ref<Page<Notice>>()
+const bookingDetail = ref<{ booking: Booking, guests: string[] }>()
+const filter = ref<Status | ''>('')
+const page = ref(1)
+const profile = reactive({ name: '', phone: '' })
+const password = reactive({ currentPassword: '', password: '' })
+const working = ref(false)
+const busy = ref(true)
+const warning = ref('')
+const feedback = ref('')
+const cancellation = ref<Booking>()
+let loadId = 0
+async function load() {
+  if (!session.user) { busy.value = false; return }
+  const id = ++loadId
+  busy.value = true
+  warning.value = ''
+  try {
+    if (tab.value === 'bookings') {
+      const result = await api<Page<Booking>>('/reservations/my', { query: { status: filter.value || undefined, page: page.value } })
+      if (id === loadId) bookings.value = result
+    } else if (tab.value === 'favorites') {
+      const result = await favorite.load()
+      if (id === loadId) hotels.value = result ?? []
+    } else if (tab.value === 'notifications') {
+      const result = await api<Page<Notice>>('/account/notifications', { query: { page: page.value } })
+      if (id === loadId) notices.value = result
+    } else if (tab.value === 'profile') {
+      const result = await api<User>('/account/profile')
+      if (id === loadId) Object.assign(profile, { name: result.name, phone: result.phone })
+    }
+  } catch (e) { if (id === loadId) warning.value = message(e) }
+  finally { if (id === loadId) busy.value = false }
+}
+onMounted(async () => {
+  if (!session.token) await session.restore(config.public.apiBase, 'web')
+  if (!session.user) { await navigateTo({ path: '/login', query: { next: route.fullPath } }); return }
+  if (route.query.created) feedback.value = 'Rezervasyon talebiniz alındı.'
+  if (typeof route.query.booking === 'string') await detail(route.query.booking)
+  await load()
+})
+watch(tab, () => { page.value = 1; bookingDetail.value = undefined; feedback.value = ''; void load() })
+watch(filter, () => { page.value = 1; void load() })
+async function move(next: number) { page.value = next; await load() }
+watch(favorite.favorites, (ids) => { hotels.value = hotels.value.filter(h => ids.includes(h.id)) })
+async function detail(id: string) {
+  await action(async () => { bookingDetail.value = await api(`/reservations/${id}`) })
+}
+async function action(task: () => Promise<void>) {
+  working.value = true; warning.value = ''
+  try { await task() } catch (e) { warning.value = message(e) } finally { working.value = false }
+}
+async function cancel() {
+  const booking = cancellation.value
+  cancellation.value = undefined
+  if (!booking) return
+  await action(async () => {
+    await api(`/reservations/${booking.id}/cancel`, { method: 'PATCH' })
+    bookingDetail.value = undefined
+    feedback.value = 'Rezervasyon iptal edildi.'
+    await load()
+  })
+}
+async function editProfile() {
+  await action(async () => {
+    session.user = await api<User>('/account/profile', { method: 'PUT', body: profile })
+    feedback.value = 'Profil güncellendi.'
+  })
+}
+async function editPassword() {
+  await action(async () => {
+    await api('/account/password', { method: 'PUT', body: password })
+    session.clear()
+    await navigateTo('/login')
+  })
+}
+async function signOut() {
+  await action(async () => {
+    await api('/auth/logout', { method: 'POST' }, false)
+    session.clear()
+    await navigateTo('/')
+  })
+}
+async function read(id: string) {
+  await action(async () => { await api(`/account/notifications/${id}/read`, { method: 'PATCH' }); await load() })
+}
+</script>
+
+<template>
+  <div class="shell page">
+    <div class="row-between"><div><div class="eyebrow">Müşteri paneli</div><h1>Hesabım</h1></div><button v-if="session.user" class="quiet small" :disabled="working" @click="signOut">Çıkış yap</button></div>
+    <nav v-if="session.user" class="tabs" aria-label="Hesap bölümleri"><NuxtLink v-for="(label, value) in tabs" :key="value" class="quiet small" :class="{ active: tab === value }" :to="{ path: '/account', query: { tab: value } }">{{ label }}</NuxtLink></nav>
+    <div class="stack">
+      <p v-if="feedback" class="status-note" role="status">{{ feedback }}</p><p v-if="warning" class="status-note error" role="alert">{{ warning }}</p>
+      <div v-if="busy" class="skeleton" />
+      <template v-else-if="session.user">
+        <template v-if="tab === 'bookings'">
+          <label class="field" style="max-width:240px">Rezervasyon durumu<select v-model="filter"><option value="">Tümü</option><option v-for="(label, value) in labels" :key="value" :value="value">{{ label }}</option></select></label>
+          <article v-if="bookingDetail" class="surface stack"><div class="row-between"><h3>{{ bookingDetail.booking.number }}</h3><button class="quiet small" @click="bookingDetail = undefined">Kapat</button></div>
+            <p>{{ bookingDetail.booking.hotel }} · {{ bookingDetail.booking.room }}</p><p>{{ date(bookingDetail.booking.checkInDate) }} – {{ date(bookingDetail.booking.checkOutDate) }}</p>
+            <p>Misafirler · {{ bookingDetail.guests.join(', ') }}</p><p>Vergi · {{ money(bookingDetail.booking.tax) }}</p><strong>Toplam · {{ money(bookingDetail.booking.totalPrice) }}</strong>
+          </article>
+          <p v-if="!bookings?.items.length" class="muted">Bu durumda rezervasyon bulunmuyor.</p>
+          <article v-for="b in bookings?.items" :key="b.id" class="surface stack"><div class="row-between"><h3>{{ b.hotel }}</h3><span class="chip">{{ labels[b.status] }}</span></div>
+            <p class="muted">{{ b.number }} · {{ b.room }} · {{ date(b.checkInDate) }} – {{ date(b.checkOutDate) }}</p>
+            <div class="row-between"><strong>{{ money(b.totalPrice) }}</strong><div class="tabs" style="margin:0"><button class="quiet small" :disabled="working" @click="detail(b.id)">Detayı gör</button><button v-if="b.status === 'Pending' || (b.status === 'Confirmed' && b.checkInDate > today())" class="quiet small danger" @click="cancellation = b">İptal et</button></div></div>
+          </article>
+          <div v-if="bookings && bookings.total > bookings.size" class="pagination"><button class="quiet small" :disabled="page <= 1" @click="move(page - 1)">Önceki</button>{{ page }} / {{ Math.ceil(bookings.total / bookings.size) }}<button class="quiet small" :disabled="page * bookings.size >= bookings.total" @click="move(page + 1)">Sonraki</button></div>
+        </template>
+        <template v-else-if="tab === 'favorites'">
+          <div v-if="hotels.length" class="hotel-grid"><HotelTile v-for="hotel in hotels" :key="hotel.id" :hotel="hotel" /></div><p v-else class="muted">Henüz favori oteliniz yok.</p>
+        </template>
+        <template v-else-if="tab === 'notifications'">
+          <div class="row-between"><h2>Bildirimler</h2><button class="quiet small" @click="load">Yenile</button></div>
+          <p v-if="!notices?.items.length" class="muted">Henüz bildiriminiz yok.</p>
+          <article v-for="notice in notices?.items" :key="notice.id" class="surface row-between"><div><p>{{ notice.message }}</p><small class="muted">{{ date(notice.createdAt) }}</small></div><button v-if="!notice.readAt" :disabled="working" class="quiet small" @click="read(notice.id)">Okundu</button></article>
+          <div v-if="notices && notices.total > notices.size" class="pagination"><button class="quiet small" :disabled="page <= 1" @click="move(page - 1)">Önceki</button>{{ page }} / {{ Math.ceil(notices.total / notices.size) }}<button class="quiet small" :disabled="page * notices.size >= notices.total" @click="move(page + 1)">Sonraki</button></div>
+        </template>
+        <form v-else-if="tab === 'profile'" class="surface form" @submit.prevent="editProfile"><h3>Profil bilgileri</h3><p class="muted">{{ session.user.email }}</p><label>Ad soyad<input v-model.trim="profile.name" required maxlength="100"></label><label>Telefon<input v-model.trim="profile.phone" type="tel" maxlength="30"></label><button class="button" :disabled="working">Kaydet</button></form>
+        <form v-else class="surface form" @submit.prevent="editPassword"><h3>Şifre değiştir</h3><label>Mevcut şifre<input v-model="password.currentPassword" type="password" autocomplete="current-password" required></label><label>Yeni şifre<input v-model="password.password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><button class="button" :disabled="working">Şifreyi güncelle</button></form>
+      </template>
+    </div>
+    <Teleport to="body"><div v-if="cancellation" class="overlay" role="dialog" aria-modal="true" aria-label="Rezervasyonu iptal et" @click.self="cancellation = undefined" @keydown.esc="cancellation = undefined"><div class="surface"><h3>{{ cancellation.number }} iptal edilsin mi?</h3><div class="row-between"><button class="quiet" @click="cancellation = undefined">Vazgeç</button><button class="button" @click="cancel">İptali onayla</button></div></div></div></Teleport>
+  </div>
+</template>
