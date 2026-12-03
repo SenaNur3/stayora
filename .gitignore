@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.nuxt/
+.output/
+bin/
+obj/
+TestResults/
+.DS_Store

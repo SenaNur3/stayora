@@ -1,0 +1,9 @@
+.git
+**/node_modules
+**/.nuxt
+**/.output
+**/bin
+**/obj
+.env*
+**/._*
+**/.DS_Store

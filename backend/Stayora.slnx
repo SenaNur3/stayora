@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="Stayora.API/Stayora.API.csproj" />
+  <Project Path="Stayora.Application/Stayora.Application.csproj" />
+  <Project Path="Stayora.Domain/Stayora.Domain.csproj" />
+  <Project Path="Stayora.Infrastructure/Stayora.Infrastructure.csproj" />
+  <Project Path="Stayora.Tests/Stayora.Tests.csproj" />
+  <Project Path="Stayora.Worker/Stayora.Worker.csproj" />
+</Solution>
