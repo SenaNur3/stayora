@@ -1,0 +1,154 @@
+name: stayora
+
+x-database: &database
+  ConnectionStrings__Database: ${DATABASE_CONNECTION:-Host=postgres;Database=stayora;Username=stayora;Password=${POSTGRES_PASSWORD:-stayora-local}}
+x-broker: &broker
+  RabbitMq__Url: ${RABBITMQ_URL:-amqp://stayora:stayora-local@rabbitmq:5672/}
+x-frontend-env: &frontend-env
+  NUXT_PUBLIC_API_BASE: ${NUXT_PUBLIC_API_BASE:-http://localhost:8080/api/v1}
+
+services:
+  postgres:
+    image: postgres:18.3-bookworm
+    environment:
+      POSTGRES_USER: stayora
+      POSTGRES_DB: stayora
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stayora-local}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U stayora -d stayora"]
+      interval: 4s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+  redis:
+    image: redis:7.4.9-alpine
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "volatile-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+  rabbitmq:
+    image: rabbitmq:4.3.1-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-stayora}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-stayora-local}
+    ports:
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 8s
+      timeout: 6s
+      retries: 12
+      start_period: 15s
+    restart: unless-stopped
+  mailpit:
+    image: axllent/mailpit:v1.29
+    ports:
+      - "127.0.0.1:8025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 8s
+      timeout: 4s
+      retries: 10
+    restart: unless-stopped
+  stayora-api:
+    build:
+      context: backend
+      args:
+        PROJECT: API
+    environment:
+      <<: [*database, *broker]
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      Database__Migrate: ${DATABASE_MIGRATE:-true}
+      Demo__Enabled: ${DEMO_SEED:-true}
+      Jwt__Key: ${JWT_KEY:-stayora-local-only-replace-this-signing-key-71jG5}
+      Redis__Connection: ${REDIS_CONNECTION:-redis:6379}
+      Web__Origins: ${WEB_ORIGINS:-http://localhost:3000,http://localhost:3001}
+      Web__SecureCookies: ${SECURE_COOKIES:-false}
+      Supabase__Url: ${SUPABASE_URL:-}
+      Supabase__ServiceRoleKey: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      Supabase__Bucket: ${SUPABASE_BUCKET:-hotel-media}
+      Smtp__Host: ${SMTP_HOST:-mailpit}
+      Smtp__Port: ${SMTP_PORT:-1025}
+      Smtp__UseTls: ${SMTP_TLS:-false}
+      Smtp__From: ${SMTP_FROM:-noreply@stayora.demo}
+      Smtp__Username: ${SMTP_USERNAME:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      Bootstrap__Email: ${BOOTSTRAP_EMAIL:-}
+      Bootstrap__Password: ${BOOTSTRAP_PASSWORD:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health/ready"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+  stayora-worker:
+    build:
+      context: backend
+      args:
+        PROJECT: Worker
+    environment:
+      <<: [*database, *broker]
+    depends_on:
+      stayora-api:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 6s
+      timeout: 4s
+      retries: 12
+    restart: unless-stopped
+  stayora-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        APP: web
+    environment: *frontend-env
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      stayora-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 8s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+  stayora-admin:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        APP: admin
+    environment: *frontend-env
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      stayora-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/admin/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 8s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  rabbitmq-data:

@@ -1,0 +1,10 @@
+services:
+  postgres:
+    profiles: ["local-postgres"]
+  stayora-api:
+    depends_on: !reset {}
+    environment:
+      ConnectionStrings__Database: ${DATABASE_CONNECTION:?Supabase PostgreSQL connection is required}
+  stayora-worker:
+    environment:
+      ConnectionStrings__Database: ${DATABASE_CONNECTION:?Supabase PostgreSQL connection is required}
