@@ -127,13 +127,18 @@ await check('Tesis CRUD ve Redis cache invalidation', async () => {
   try {
     assert.equal((await request(path)).data.hotel.name, form.name)
     if (redis) {
-      function hits() {
+      function counters() {
         const stats = execSync(`${redis} INFO stats`, { encoding: 'utf8' })
-        return Number(/^keyspace_hits:(\d+)/m.exec(stats)?.[1] ?? 0)
+        return {
+          hits: Number(/^keyspace_hits:(\d+)/m.exec(stats)?.[1]),
+          misses: Number(/^keyspace_misses:(\d+)/m.exec(stats)?.[1]),
+        }
       }
-      const before = hits()
+      const before = counters()
       await request(path)
-      assert.ok(hits() > before, 'Otel detayı Redis cache kaydından dönmeli.')
+      const after = counters()
+      assert.ok(after.hits >= before.hits + 2, 'Sürüm ve otel detayı anahtarlarına isabet edilmeli.')
+      assert.equal(after.misses, before.misses, 'Isıtılmış otel detayı cache miss oluşturmamalı.')
     }
     form.name = 'Entegrasyon Oteli Güncel'
     await request(path, { method: 'PUT', token: admin, body: form, expected: 204 })

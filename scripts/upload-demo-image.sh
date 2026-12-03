@@ -8,7 +8,7 @@ fi
 base=${1%/}
 read -r -s -p "Personel şifresi: " password
 printf '\n' >&2
-payload=$(jq -n --arg email "$2" --arg password "$password" '{email:$email,password:$password}')
+payload=$(printf '%s' "$password" | jq -Rs --arg email "$2" '{email:$email,password:.}')
 unset password
 token=$(printf '%s' "$payload" | curl -fsS "$base/auth/login" -H 'Content-Type: application/json' --data-binary @- | jq -er .accessToken)
 unset payload

@@ -61,7 +61,7 @@ Her oda kaydı tek bir rezervasyon birimini temsil eder. Giriş günü dahil, ç
 
 - Redis popüler otelleri, detayları, destinasyonları, filtrelenmiş aramaları ve dashboard’u 45–180 saniye süreyle tutar. Tesis, oda, rezervasyon, atama ve kullanıcı değişiklikleri ilgili ortak cache sürümünü değiştirir. Önceki sürümdeki anahtarlar TTL ile silinir. Redis erişilemiyorsa okumalar PostgreSQL’e düşer. Tesis yöneticisinin dashboard’u kendi kullanıcı kimliğiyle önbelleğe alınır.
 - Uygulama, iş kaydı ve outbox olayını aynı transaction’da yazar. Worker, `FOR UPDATE SKIP LOCKED` ile iş seçer ve RabbitMQ publisher confirm sonrasında outbox kaydını yayımlanmış işaretler. Yeniden teslimler bildirim tablosundaki event kimliğiyle tekilleştirilir. Başarısız geçici teslimatlar tekrar denenir. Geçersiz olaylar ve teslimat sınırını aşanlar dead-letter kuyruğuna gider. Uygulama içi bildirime ek olarak şifre sıfırlama SMTP üzerinden gönderilir.
-- API ve worker olayları Serilog ile konsola yapılandırılmış olarak yazar. API yanıtlarında `X-Correlation-ID` bulunur. Yönetim panelindeki Sistem Logları işlem denetimi içindir. Beklenmeyen hata ayrıntıları servis loglarından incelenir.
+- API ve worker olayları Serilog ile konsola yapılandırılmış olarak yazar. API yanıtlarında `X-Correlation-ID` bulunur. Yönetim panelindeki Sistem Logları, denetim olaylarını ve beklenmeyen hatalarda hata türüyle korelasyon kimliğini gösterir. Ayrıntılı hata izleri servis loglarından incelenir.
 
 ## Supabase kurulumu
 
@@ -113,7 +113,7 @@ dotnet ef database update --connection "$DATABASE_CONNECTION" \
 
 ASP.NET Core Identity’nin PBKDF2 tabanlı şifre hash’i, on dakikalık JWT ve ayrı HttpOnly refresh cookie’leri kullanılır. JWT yalnızca istemci belleğinde tutulur ve yetkili API isteklerine Bearer olarak eklenir. Refresh token’lar veritabanında hash olarak tutulur, her yenilemede değiştirilir ve önceki token tekrar kullanılırsa oturum ailesi iptal edilir. Çıkış, şifre değişikliği veya hesap yetkisinin değişmesi oturumları geçersiz kılar. Cookie kullanan kimlik endpoint’leri SameSite ve Origin kontrolüyle korunur. Üretim HTTPS ayarında cookie’ler Secure olur.
 
-API kayıt sahipliğini ve yönetici tesis atamalarını sorguda uygular. SuperAdmin personel ve roller üzerinde yetkilidir. Admin müşteri ve tesis operasyonlarını yürütür. HotelManager yalnızca atandığı tesisleri yönetir. Müşteri yalnızca kendi rezervasyon, profil, favori ve bildirim verisini okur. Parametreli veritabanı sorguları, metni escape eden Vue şablonları, istek sınırları ve dosya biçimi/boyutu kontrolleri kullanılır. Yerel Docker portları yalnızca loopback’e açılır. Kimlik bilgisi veya anahtar değerleri git’e eklenmez.
+API kayıt sahipliğini ve yönetici tesis atamalarını sorguda uygular. SuperAdmin personel ve roller üzerinde yetkilidir. Admin müşteri ve tesis operasyonlarını yürütür. HotelManager yalnızca atandığı tesisleri yönetir. Müşteri yalnızca kendi rezervasyon, profil, favori ve bildirim verisini okur. Parametreli veritabanı sorguları, metni escape eden Vue şablonları, istek sınırları ve dosya biçimi/boyutu kontrolleri kullanılır. Yerel Docker portları yalnızca loopback’e açılır. Üretim kimlik bilgileri ve anahtarları git’e eklenmez.
 
 ## API kullanımı ve testler
 

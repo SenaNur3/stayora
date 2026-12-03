@@ -16,6 +16,7 @@ using Serilog;
 using StackExchange.Redis;
 using Stayora.API;
 using Stayora.Application;
+using Stayora.Domain;
 using Stayora.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -35,6 +36,7 @@ builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
     options.AbortOnConnectFail = false;
     options.ConnectTimeout = 2000;
     options.AsyncTimeout = 1000;
+    options.BacklogPolicy = BacklogPolicy.FailFast;
     return ConnectionMultiplexer.Connect(options);
 });
 builder.Services.AddSingleton<Cache>();
@@ -137,6 +139,23 @@ app.UseExceptionHandler(error => error.Run(async context =>
             title: "Form bilgilerini kontrol edin.").ExecuteAsync(context);
         return;
     }
+    if (status == 500 && exception is not null)
+    {
+        try
+        {
+            await using var scope = context.RequestServices.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<StayoraDb>();
+            var actor = Guid.TryParse(context.User.FindFirstValue("sub"), out var userId) ? userId : (Guid?)null;
+            db.AuditLogs.Add(new AuditLog(Guid.NewGuid(), actor, "SystemError", "Request", context.TraceIdentifier,
+                context.Connection.RemoteIpAddress?.ToString(), $"{context.Request.Method} · {exception.GetType().Name}", DateTimeOffset.UtcNow));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            await db.SaveChangesAsync(timeout.Token);
+        }
+        catch (Exception auditError)
+        {
+            Log.Warning("Unable to persist system error audit ({ErrorType})", auditError.GetType().Name);
+        }
+    }
     await Results.Problem(title: message, statusCode: status,
         extensions: new Dictionary<string, object?> { ["traceId"] = context.TraceIdentifier }).ExecuteAsync(context);
 }));
@@ -156,7 +175,7 @@ app.MapGet("/health/ready", async (StayoraDb db, CancellationToken ct) =>
 app.MapGet("/health/redis", async (Cache cache) =>
 {
     try { await cache.PingAsync(); return Results.Ok(); }
-    catch (RedisException) { return Results.StatusCode(503); }
+    catch (Exception ex) when (ex is RedisException or TimeoutException) { return Results.StatusCode(503); }
 });
 app.MapGet("/health/rabbitmq", async (CancellationToken ct) =>
 {

@@ -22,7 +22,7 @@ public sealed class Cache(IConnectionMultiplexer redis, ILogger<Cache> logger)
             var value = await db.StringGetAsync(cacheKey.Value);
             if (value.HasValue) return JsonSerializer.Deserialize<T>(value.ToString())!;
         }
-        catch (Exception ex) when (ex is RedisException or JsonException)
+        catch (Exception ex) when (ex is RedisException or TimeoutException or JsonException)
         {
             logger.LogWarning("Redis cache lookup failed ({ErrorType})", ex.GetType().Name);
             cacheKey = null;
@@ -32,7 +32,7 @@ public sealed class Cache(IConnectionMultiplexer redis, ILogger<Cache> logger)
         if (cacheKey is { } target)
         {
             try { await db.StringSetAsync(target, JsonSerializer.Serialize(result), TimeSpan.FromSeconds(seconds)); }
-            catch (RedisException ex) { logger.LogWarning("Redis cache write failed ({ErrorType})", ex.GetType().Name); }
+            catch (Exception ex) when (ex is RedisException or TimeoutException) { logger.LogWarning("Redis cache write failed ({ErrorType})", ex.GetType().Name); }
         }
         return result;
     }
@@ -40,7 +40,7 @@ public sealed class Cache(IConnectionMultiplexer redis, ILogger<Cache> logger)
     public async Task InvalidateAsync()
     {
         try { await redis.GetDatabase().StringSetAsync(VersionKey, Guid.NewGuid().ToString("N")); }
-        catch (RedisException ex) { logger.LogWarning("Redis invalidation failed ({ErrorType}); entries will expire", ex.GetType().Name); }
+        catch (Exception ex) when (ex is RedisException or TimeoutException) { logger.LogWarning("Redis invalidation failed ({ErrorType}); entries will expire", ex.GetType().Name); }
     }
 
     public Task<TimeSpan> PingAsync() => redis.GetDatabase().PingAsync();
