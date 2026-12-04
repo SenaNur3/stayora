@@ -150,3 +150,4 @@ Entegrasyon testi seed etkin bir yerel sistem gerektirir ve örnek test kayıtla
 Misafirler seyahat rehberlerini [blogda](http://localhost:3000/blog) okuyabilir. Admin ve SuperAdmin, [Blog yazıları](http://localhost:3001/admin/blog) ekranından taslak oluşturabilir, yazı ve SEO alanlarını düzenleyebilir, yayımlayabilir veya yayından kaldırabilir. Bağlantı adı oluşturulduktan sonra sabit kalır. Demo seed üç rehber ekler ve mevcut içerikleri korur.
 
 Blog içeriği sunucuda render edilir. Yayımlanan yazılar canonical adres, sosyal paylaşım metadatası, BlogPosting yapılandırılmış verisi ve [site haritası](http://localhost:3000/sitemap.xml) ile sunulur. Canlı yayında `NUXT_PUBLIC_SITE_URL` değerini müşteriye açık HTTPS adresi olarak ayarlayın. [Google Search Central](https://developers.google.com/search/docs/appearance/structured-data/article)
+# stayora
