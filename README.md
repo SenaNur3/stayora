@@ -151,3 +151,4 @@ Misafirler seyahat rehberlerini [blogda](http://localhost:3000/blog) okuyabilir.
 
 Blog içeriği sunucuda render edilir. Yayımlanan yazılar canonical adres, sosyal paylaşım metadatası, BlogPosting yapılandırılmış verisi ve [site haritası](http://localhost:3000/sitemap.xml) ile sunulur. Canlı yayında `NUXT_PUBLIC_SITE_URL` değerini müşteriye açık HTTPS adresi olarak ayarlayın. [Google Search Central](https://developers.google.com/search/docs/appearance/structured-data/article)
 # stayora
+# stayora
