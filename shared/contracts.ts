@@ -36,3 +36,14 @@ export const date = (value: string) => new Intl.DateTimeFormat('tr-TR', { dateSt
 export const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul' }).format(new Date())
 export const facilities = ['Wi-Fi', 'Havuz', 'Spa', 'Kahvaltı', 'Ücretsiz iptal', 'Otopark', 'Deniz manzarası']
 export const hotelTypes = ['Otel', 'Butik otel', 'Resort']
+
+export interface BlogSummary {
+  slug: string; title: string; excerpt: string; publishedAt: string; updatedAt: string
+}
+export interface BlogDetail extends BlogSummary {
+  body: string; seoTitle: string; seoDescription: string
+}
+export interface BlogEditor extends Omit<BlogDetail, 'publishedAt'> {
+  id: string; publishedAt: string | null
+}
+export type BlogAdminRow = Pick<BlogEditor, 'id' | 'title' | 'slug' | 'publishedAt' | 'updatedAt'>

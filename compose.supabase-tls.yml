@@ -1,0 +1,7 @@
+services:
+  stayora-api:
+    volumes:
+      - ${STAYORA_SUPABASE_CA_PATH:-./.env.supabase-ca.crt}:/run/stayora/supabase-ca.crt:ro
+  stayora-worker:
+    volumes:
+      - ${STAYORA_SUPABASE_CA_PATH:-./.env.supabase-ca.crt}:/run/stayora/supabase-ca.crt:ro

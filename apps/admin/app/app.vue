@@ -10,7 +10,7 @@ const warning = ref('')
 const sections = [
   { title: 'Genel', items: [{ label: 'Dashboard', to: '/', glyph: '▦' }, { label: 'Rezervasyonlar', to: '/bookings', glyph: '▤' }, { label: 'Raporlar', to: '/reports', glyph: '▥' }] },
   { title: 'Yönetim', items: [{ label: 'Oteller', to: '/hotels', glyph: '⌂' }, { label: 'Odalar', to: '/rooms', glyph: '▣' }, { label: 'Yorumlar', to: '/reviews', glyph: '☆' },
-    { label: 'Kullanıcılar', to: '/users', glyph: '♙', admins: true }, { label: 'Personel ve Roller', to: '/staff', glyph: '♧', supers: true }] },
+    { label: 'Blog yazıları', to: '/blog', glyph: '▤', admins: true }, { label: 'Kullanıcılar', to: '/users', glyph: '♙', admins: true }, { label: 'Personel ve Roller', to: '/staff', glyph: '♧', supers: true }] },
   { title: 'Sistem', items: [{ label: 'Bildirimler', to: '/notifications', glyph: '◇', admins: true }, { label: 'Sistem Logları', to: '/audit', glyph: '☷', admins: true }, { label: 'Ayarlar', to: '/settings', glyph: '⚙' }] },
 ]
 const staff = computed(() => session.user && session.user.role !== 'Customer')

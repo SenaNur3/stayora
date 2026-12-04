@@ -5,6 +5,7 @@ namespace Stayora.Infrastructure;
 
 public sealed class StayoraDb(DbContextOptions<StayoraDb> options) : DbContext(options)
 {
+    public DbSet<BlogPost> BlogPosts => Set<BlogPost>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Hotel> Hotels => Set<Hotel>();
     public DbSet<Room> Rooms => Set<Room>();
@@ -21,6 +22,13 @@ public sealed class StayoraDb(DbContextOptions<StayoraDb> options) : DbContext(o
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.HasDefaultSchema("stayora");
+        model.Entity<BlogPost>().HasIndex(p => p.Slug).IsUnique();
+        model.Entity<BlogPost>().HasIndex(p => p.PublishedAt);
+        model.Entity<BlogPost>().Property(p => p.Slug).HasMaxLength(120);
+        model.Entity<BlogPost>().Property(p => p.Title).HasMaxLength(120);
+        model.Entity<BlogPost>().Property(p => p.Excerpt).HasMaxLength(200);
+        model.Entity<BlogPost>().Property(p => p.SeoTitle).HasMaxLength(65);
+        model.Entity<BlogPost>().Property(p => p.SeoDescription).HasMaxLength(160);
         model.Entity<User>().HasIndex(x => x.Email).IsUnique();
         model.Entity<User>().Property(x => x.Role).HasConversion<string>().HasMaxLength(20);
 

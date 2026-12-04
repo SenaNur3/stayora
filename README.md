@@ -80,6 +80,13 @@ SUPABASE_BUCKET=hotel-media
 docker compose -f docker-compose.yml -f compose.supabase.yml up --build --wait
 ```
 
+Session pooler sertifikasını doğrulamak için Supabase panelindeki **Database → Settings → SSL Configuration** bölümünden CA sertifikasını indirin. Bu kurulumda sertifikayı proje kökünde `.env.supabase-ca.crt` adıyla tutun, bağlantı dizesine `Root Certificate=/run/stayora/supabase-ca.crt` ekleyin ve şu komutla başlatın. [Supabase SSL kılavuzu](https://supabase.com/docs/guides/platform/ssl-enforcement)
+
+```bash
+docker compose --env-file .env.supabase \
+  -f docker-compose.yml -f compose.supabase.yml -f compose.supabase-tls.yml up -d --wait
+```
+
 Supabase override’ı yerel PostgreSQL’i devre dışı bırakır. Demo amaçlı denemeyi ayrı bir Supabase projesinde yapın. Yerel PostgreSQL ile demo görselleri HTTPS bağlantılarından servis edilir. Storage yapılandırıldığında yönetim panelinde dosya yükleyebilirsiniz. Komut satırından aynı API ile yüklemek için aşağıdaki yardımcıyı kullanın. Çıktıdaki URL’yi bir otel veya oda formuna ekleyin.
 
 ```bash
@@ -137,3 +144,9 @@ STAYORA_REDIS_CLI='docker compose exec -T redis redis-cli' STAYORA_MAILPIT=http:
 ```
 
 Entegrasyon testi seed etkin bir yerel sistem gerektirir ve örnek test kayıtları oluşturur. İsteğe bağlı `STAYORA_API` değişkeni farklı bir API adresi seçer. `STAYORA_REDIS_CLI` verilirse test, otel detayındaki cache isabetini Redis sayaçlarından doğrular. Worker yayınları ve ölü mektuplar RabbitMQ yönetim panelindeki `stayora.events` ve `stayora.events.dead` kuyruklarında izlenebilir.
+
+## Blog ve SEO
+
+Misafirler seyahat rehberlerini [blogda](http://localhost:3000/blog) okuyabilir. Admin ve SuperAdmin, [Blog yazıları](http://localhost:3001/admin/blog) ekranından taslak oluşturabilir, yazı ve SEO alanlarını düzenleyebilir, yayımlayabilir veya yayından kaldırabilir. Bağlantı adı oluşturulduktan sonra sabit kalır. Demo seed üç rehber ekler ve mevcut içerikleri korur.
+
+Blog içeriği sunucuda render edilir. Yayımlanan yazılar canonical adres, sosyal paylaşım metadatası, BlogPosting yapılandırılmış verisi ve [site haritası](http://localhost:3000/sitemap.xml) ile sunulur. Canlı yayında `NUXT_PUBLIC_SITE_URL` değerini müşteriye açık HTTPS adresi olarak ayarlayın. [Google Search Central](https://developers.google.com/search/docs/appearance/structured-data/article)

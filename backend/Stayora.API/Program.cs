@@ -192,11 +192,16 @@ api.MapIdentity(origins, demo);
 api.MapCatalog();
 api.MapReservations();
 api.MapAdmin();
+api.MapBlog();
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<StayoraDb>();
     if (config.GetValue("Database:Migrate", true)) await db.Database.MigrateAsync();
-    if (demo) await DemoData.SeedAsync(db);
+    if (demo)
+    {
+        await DemoData.SeedAsync(db);
+        await BlogSeed.AddAsync(db);
+    }
     else if (config["Bootstrap:Email"] is { Length: > 0 } email)
         await DemoData.BootstrapAsync(db, scope.ServiceProvider.GetRequiredService<IdentityService>(), email, config["Bootstrap:Password"]);
 }

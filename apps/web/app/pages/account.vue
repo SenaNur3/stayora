@@ -58,7 +58,10 @@ watch(filter, () => { page.value = 1; void load() })
 async function move(next: number) { page.value = next; await load() }
 watch(favorite.favorites, (ids) => { hotels.value = hotels.value.filter(h => ids.includes(h.id)) })
 async function detail(id: string) {
-  await action(async () => { bookingDetail.value = await api(`/reservations/${id}`) })
+  await action(async () => {
+    const result = await api<{ booking: Booking, guests: string[] }>(`/reservations/${id}`)
+    if (tab.value === 'bookings') bookingDetail.value = result
+  })
 }
 async function action(task: () => Promise<void>) {
   working.value = true; warning.value = ''
@@ -110,14 +113,16 @@ async function read(id: string) {
       <template v-else-if="session.user">
         <template v-if="tab === 'bookings'">
           <label class="field" style="max-width:240px">Rezervasyon durumu<select v-model="filter"><option value="">Tümü</option><option v-for="(label, value) in labels" :key="value" :value="value">{{ label }}</option></select></label>
-          <article v-if="bookingDetail" class="surface stack"><div class="row-between"><h3>{{ bookingDetail.booking.number }}</h3><button class="quiet small" @click="bookingDetail = undefined">Kapat</button></div>
-            <p>{{ bookingDetail.booking.hotel }} · {{ bookingDetail.booking.room }}</p><p>{{ date(bookingDetail.booking.checkInDate) }} – {{ date(bookingDetail.booking.checkOutDate) }}</p>
-            <p>Misafirler · {{ bookingDetail.guests.join(', ') }}</p><p>Vergi · {{ money(bookingDetail.booking.tax) }}</p><strong>Toplam · {{ money(bookingDetail.booking.totalPrice) }}</strong>
-          </article>
+          <BookingDetails v-if="bookingDetail && !bookings?.items.some(item => item.id === bookingDetail?.booking.id)"
+            v-bind="bookingDetail" @close="bookingDetail = undefined" />
           <p v-if="!bookings?.items.length" class="muted">Bu durumda rezervasyon bulunmuyor.</p>
           <article v-for="b in bookings?.items" :key="b.id" class="surface stack"><div class="row-between"><h3>{{ b.hotel }}</h3><span class="chip">{{ labels[b.status] }}</span></div>
             <p class="muted">{{ b.number }} · {{ b.room }} · {{ date(b.checkInDate) }} – {{ date(b.checkOutDate) }}</p>
-            <div class="row-between"><strong>{{ money(b.totalPrice) }}</strong><div class="tabs" style="margin:0"><button class="quiet small" :disabled="working" @click="detail(b.id)">Detayı gör</button><button v-if="b.status === 'Pending' || (b.status === 'Confirmed' && b.checkInDate > today())" class="quiet small danger" @click="cancellation = b">İptal et</button></div></div>
+            <div class="row-between"><strong>{{ money(b.totalPrice) }}</strong><div class="tabs" style="margin:0"><button class="quiet small" :disabled="working"
+              :aria-expanded="bookingDetail?.booking.id === b.id"
+              :aria-controls="bookingDetail?.booking.id === b.id ? `booking-detail-${b.id}` : undefined"
+              @click="bookingDetail?.booking.id === b.id ? bookingDetail = undefined : detail(b.id)">{{ bookingDetail?.booking.id === b.id ? 'Detayı gizle' : 'Detayı gör' }}</button><button v-if="b.status === 'Pending' || (b.status === 'Confirmed' && b.checkInDate > today())" class="quiet small danger" @click="cancellation = b">İptal et</button></div></div>
+            <BookingDetails v-if="bookingDetail?.booking.id === b.id" v-bind="bookingDetail" @close="bookingDetail = undefined" />
           </article>
           <div v-if="bookings && bookings.total > bookings.size" class="pagination"><button class="quiet small" :disabled="page <= 1" @click="move(page - 1)">Önceki</button>{{ page }} / {{ Math.ceil(bookings.total / bookings.size) }}<button class="quiet small" :disabled="page * bookings.size >= bookings.total" @click="move(page + 1)">Sonraki</button></div>
         </template>
@@ -127,7 +132,15 @@ async function read(id: string) {
         <template v-else-if="tab === 'notifications'">
           <div class="row-between"><h2>Bildirimler</h2><button class="quiet small" @click="load">Yenile</button></div>
           <p v-if="!notices?.items.length" class="muted">Henüz bildiriminiz yok.</p>
-          <article v-for="notice in notices?.items" :key="notice.id" class="surface row-between"><div><p>{{ notice.message }}</p><small class="muted">{{ date(notice.createdAt) }}</small></div><button v-if="!notice.readAt" :disabled="working" class="quiet small" @click="read(notice.id)">Okundu</button></article>
+          <article v-for="notice in notices?.items" :key="notice.id" class="surface row-between notification"
+            :class="{ 'notification-unread': !notice.readAt }">
+            <div>
+              <span v-if="!notice.readAt" class="notification-badge">Yeni</span>
+              <p>{{ notice.message }}</p>
+              <small class="muted">{{ date(notice.createdAt) }}</small>
+            </div>
+            <button v-if="!notice.readAt" type="button" :disabled="working" class="quiet small" @click="read(notice.id)">Okundu olarak işaretle</button>
+          </article>
           <div v-if="notices && notices.total > notices.size" class="pagination"><button class="quiet small" :disabled="page <= 1" @click="move(page - 1)">Önceki</button>{{ page }} / {{ Math.ceil(notices.total / notices.size) }}<button class="quiet small" :disabled="page * notices.size >= notices.total" @click="move(page + 1)">Sonraki</button></div>
         </template>
         <form v-else-if="tab === 'profile'" class="surface form" @submit.prevent="editProfile"><h3>Profil bilgileri</h3><p class="muted">{{ session.user.email }}</p><label>Ad soyad<input v-model.trim="profile.name" required maxlength="100"></label><label>Telefon<input v-model.trim="profile.phone" type="tel" maxlength="30"></label><button class="button" :disabled="working">Kaydet</button></form>
@@ -137,3 +150,18 @@ async function read(id: string) {
     <Teleport to="body"><div v-if="cancellation" class="overlay" role="dialog" aria-modal="true" aria-label="Rezervasyonu iptal et" @click.self="cancellation = undefined" @keydown.esc="cancellation = undefined"><div class="surface"><h3>{{ cancellation.number }} iptal edilsin mi?</h3><div class="row-between"><button class="quiet" @click="cancellation = undefined">Vazgeç</button><button class="button" @click="cancel">İptali onayla</button></div></div></div></Teleport>
   </div>
 </template>
+
+<style scoped>
+.notification { flex-wrap: wrap; }
+.notification-unread { background: #fff5d5; border-color: #deb757; border-inline-start: 4px solid #c38616; }
+.notification-badge {
+  display: inline-block;
+  margin-bottom: 5px;
+  padding: 2px 8px;
+  border-radius: 20px;
+  background: #f5d880;
+  color: #573a06;
+  font-size: 12px;
+  font-weight: 700;
+}
+</style>
