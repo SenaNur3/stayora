@@ -1,6 +1,4 @@
 using System.IdentityModel.Tokens.Jwt;
-using System.Net;
-using System.Net.Mail;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -60,7 +58,7 @@ public sealed class IdentityService(StayoraDb db, SymmetricSecurityKey key, ICon
 
 public static class IdentityEndpoints
 {
-    public static void MapIdentity(this RouteGroupBuilder api, string[] origins, bool demo)
+    public static void MapIdentity(this RouteGroupBuilder api, string[] origins)
     {
         var auth = api.MapGroup("/auth").WithTags("Kimlik").AddEndpointFilter(async (invocation, next) =>
         {
@@ -153,60 +151,6 @@ public static class IdentityEndpoints
             return Results.NoContent();
         });
 
-        auth.MapPost("/forgot-password", async (ForgotInput input, StayoraDb db, IdentityService identity, IConfiguration config, ILogger<IdentityService> logger) =>
-        {
-            var email = IdentityService.Normalize(input.Email);
-            var user = await db.Users.SingleOrDefaultAsync(u => u.Email == email && u.Active);
-            if (user is not null)
-            {
-                var token = IdentityService.NewSecret();
-                await using var tx = await db.Database.BeginTransactionAsync();
-                await identity.LockUser(user.Id);
-                await db.PasswordResetTokens.Where(t => t.UserId == user.Id && t.UsedAt == null)
-                    .ExecuteUpdateAsync(s => s.SetProperty(t => t.UsedAt, DateTimeOffset.UtcNow));
-                db.PasswordResetTokens.Add(new(IdentityService.Hash(token), user.Id, DateTimeOffset.UtcNow.AddMinutes(30)));
-                await db.SaveChangesAsync();
-                await tx.CommitAsync();
-                var link = $"{origins[0]}/reset-password?email={Uri.EscapeDataString(email)}&token={token}";
-                if (demo)
-                {
-                    // The development Mailpit inbox exposes reset links only through its local UI.
-                    using var mail = new MailMessage("noreply@stayora.demo", email, "Stayora şifre yenileme", link);
-                    try { await SendAsync(mail, config); }
-                    catch (SmtpException) { logger.LogWarning("Password reset mail delivery failed"); }
-                }
-                else if (!string.IsNullOrWhiteSpace(config["Smtp:Host"]))
-                {
-                    using var mail = new MailMessage(config["Smtp:From"]!, email, "Stayora şifre yenileme", link);
-                    try { await SendAsync(mail, config); }
-                    catch (SmtpException) { logger.LogWarning("Password reset mail delivery failed"); }
-                }
-            }
-            return Results.Accepted(value: new { message = "Hesap kayıtlıysa şifre yenileme bağlantısı gönderilir." });
-        }).RequireRateLimiting("auth");
-
-        auth.MapPost("/reset-password", async (ResetInput input, StayoraDb db, IdentityService identity) =>
-        {
-            IdentityService.RequirePassword(input.Password);
-            if (input.Token is not { Length: 64 }) throw ApiError.Invalid("Bağlantı geçersiz veya süresi dolmuş.");
-            var hash = IdentityService.Hash(input.Token);
-            var email = IdentityService.Normalize(input.Email);
-            await using var tx = await db.Database.BeginTransactionAsync();
-            var userId = await db.Users.Where(u => u.Email == email && u.Active).Select(u => (Guid?)u.Id).SingleOrDefaultAsync()
-                ?? throw ApiError.Invalid("Bağlantı geçersiz veya süresi dolmuş.");
-            await identity.LockUser(userId);
-            var user = await db.Users.SingleAsync(u => u.Id == userId);
-            var token = await db.PasswordResetTokens.SingleOrDefaultAsync(t => t.UserId == userId && t.Hash == hash);
-            if (token is null || token.UsedAt != null || token.ExpiresAt <= DateTimeOffset.UtcNow || !user.Active)
-                throw ApiError.Invalid("Bağlantı geçersiz veya süresi dolmuş.");
-            token.UsedAt = DateTimeOffset.UtcNow;
-            identity.SetPassword(user, input.Password);
-            await identity.RevokeUser(user.Id);
-            await db.SaveChangesAsync();
-            await tx.CommitAsync();
-            return Results.NoContent();
-        }).RequireRateLimiting("auth");
-
         var profile = api.MapGroup("/account").RequireAuthorization().WithTags("Hesap");
         profile.MapGet("/profile", async (ClaimsPrincipal principal, StayoraDb db) =>
             Access.View(await db.Users.SingleAsync(u => u.Id == Access.Id(principal))));
@@ -228,8 +172,6 @@ public static class IdentityEndpoints
             if (!identity.Verify(user, input.CurrentPassword)) throw ApiError.Invalid("Mevcut şifre hatalı.");
             identity.SetPassword(user, input.Password);
             await identity.RevokeUser(id);
-            await db.PasswordResetTokens.Where(t => t.UserId == id && t.UsedAt == null)
-                .ExecuteUpdateAsync(s => s.SetProperty(t => t.UsedAt, DateTimeOffset.UtcNow));
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             return Results.NoContent();
@@ -240,17 +182,5 @@ public static class IdentityEndpoints
     {
         if (string.IsNullOrWhiteSpace(name) || name.Length > 100 || phone?.Length > 30)
             throw ApiError.Invalid("Ad soyad zorunludur. Telefon en fazla 30 karakter olabilir.");
-    }
-
-    private static async Task SendAsync(MailMessage mail, IConfiguration config)
-    {
-        using var smtp = new SmtpClient(config["Smtp:Host"] ?? "mailpit", config.GetValue("Smtp:Port", 1025))
-        {
-            EnableSsl = config.GetValue<bool>("Smtp:UseTls")
-        };
-        if (config["Smtp:Username"] is { Length: > 0 } name) smtp.Credentials = new NetworkCredential(name, config["Smtp:Password"]);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        try { await smtp.SendMailAsync(mail, timeout.Token); }
-        catch (OperationCanceledException) { throw new SmtpException("SMTP timeout"); }
     }
 }

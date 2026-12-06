@@ -15,7 +15,6 @@ docker compose up --build --wait
 - Yönetim paneli [localhost:3001/admin/](http://localhost:3001/admin/)
 - Swagger UI [localhost:8080/swagger](http://localhost:8080/swagger)
 - RabbitMQ yönetimi [localhost:15672](http://localhost:15672) · `stayora` / `stayora-local`
-- Şifre sıfırlama e-postaları [localhost:8025](http://localhost:8025)
 - API sağlığı [liveness](http://localhost:8080/health/live) · [PostgreSQL](http://localhost:8080/health/ready) · [Redis](http://localhost:8080/health/redis) · [RabbitMQ](http://localhost:8080/health/rabbitmq)
 
 Yerel Compose, PostgreSQL’i ve RabbitMQ’yu kalıcı volume üzerinde çalıştırır. `docker compose down` ile servisler durur. Şema ve demo kayıtları ilk açılışta hazırlanır. Lokal testi bitirdiğinizde verileri de silmek istiyorsanız `docker compose down -v` çalıştırın.
@@ -27,7 +26,7 @@ Yerel Compose, PostgreSQL’i ve RabbitMQ’yu kalıcı volume üzerinde çalı�
 - HotelManager · `hotelmanager@stayora.demo` veya `hotelmanager2@stayora.demo` / `Hotel123!`
 - Customer · `customer@stayora.demo` veya `customer02@stayora.demo`–`customer20@stayora.demo` / `Customer123!`
 
-Seed, yedi destinasyonda 15 tesis, 45 oda, 20 müşteri, bir SuperAdmin, iki Admin, iki HotelManager, beş duruma da dağılan 30 rezervasyon, 15 yorum ve 15 favori oluşturur. Demo kullanıcı şifreleri hash’lenir ve seed yalnızca `Development` ortamında `DEMO_SEED=true` ile devreye girer.
+Seed, yedi destinasyonda 23 tesis, 61 oda, 20 müşteri, bir SuperAdmin, iki Admin, iki HotelManager, beş duruma da dağılan 30 rezervasyon, 15 yorum ve 15 favori oluşturur. Demo kullanıcı şifreleri hash’lenir ve seed yalnızca `Development` ortamında `DEMO_SEED=true` ile devreye girer.
 
 **Mülakat akışı.** Müşteri hesabıyla bir tesiste gelecekteki tarihleri seçip rezervasyon oluşturun. Yönetim panelinde personel hesabıyla talebi onaylayın, ardından müşteri panelinde **Bildirimler** bölümünü açın. Tesis yöneticisi hesabıyla atanan tesis listesini karşılaştırın. Müşteri ve yönetim oturumları ayrı refresh cookie’leri kullanır.
 
@@ -40,7 +39,6 @@ flowchart LR
   API --> Pg[("Supabase PostgreSQL / yerel PostgreSQL")]
   API --> Redis[("Redis")]
   API --> Storage["Supabase Storage"]
-  API --> SMTP["SMTP / Mailpit"]
   Pg -->|Outbox| Worker[".NET 10 Worker"]
   Worker -->|Publisher confirm| MQ["RabbitMQ quorum queue"]
   MQ -->|Teslimat ve ACK| Worker
@@ -60,7 +58,7 @@ Her oda kaydı tek bir rezervasyon birimini temsil eder. Giriş günü dahil, ç
 ### Cache ve mesajlaşma
 
 - Redis popüler otelleri, detayları, destinasyonları, filtrelenmiş aramaları ve dashboard’u 45–180 saniye süreyle tutar. Tesis, oda, rezervasyon, atama ve kullanıcı değişiklikleri ilgili ortak cache sürümünü değiştirir. Önceki sürümdeki anahtarlar TTL ile silinir. Redis erişilemiyorsa okumalar PostgreSQL’e düşer. Tesis yöneticisinin dashboard’u kendi kullanıcı kimliğiyle önbelleğe alınır.
-- Uygulama, iş kaydı ve outbox olayını aynı transaction’da yazar. Worker, `FOR UPDATE SKIP LOCKED` ile iş seçer ve RabbitMQ publisher confirm sonrasında outbox kaydını yayımlanmış işaretler. Yeniden teslimler bildirim tablosundaki event kimliğiyle tekilleştirilir. Başarısız geçici teslimatlar tekrar denenir. Geçersiz olaylar ve teslimat sınırını aşanlar dead-letter kuyruğuna gider. Uygulama içi bildirime ek olarak şifre sıfırlama SMTP üzerinden gönderilir.
+- Uygulama, iş kaydı ve outbox olayını aynı transaction’da yazar. Worker, `FOR UPDATE SKIP LOCKED` ile iş seçer ve RabbitMQ publisher confirm sonrasında outbox kaydını yayımlanmış işaretler. Yeniden teslimler bildirim tablosundaki event kimliğiyle tekilleştirilir. Başarısız geçici teslimatlar tekrar denenir. Geçersiz olaylar ve teslimat sınırını aşanlar dead-letter kuyruğuna gider. Yeni müşteri kaydı ve rezervasyon olayları uygulama içi bildirim üretir.
 - API ve worker olayları Serilog ile konsola yapılandırılmış olarak yazar. API yanıtlarında `X-Correlation-ID` bulunur. Yönetim panelindeki Sistem Logları, denetim olaylarını ve beklenmeyen hatalarda hata türüyle korelasyon kimliğini gösterir. Ayrıntılı hata izleri servis loglarından incelenir.
 
 ## Supabase kurulumu
@@ -102,7 +100,6 @@ Bağlantı biçimleri ve bucket erişim modeli için [Supabase PostgreSQL bağla
 - `REDIS_CONNECTION` StackExchange.Redis bağlantısıdır. `RABBITMQ_URL` broker’ın AMQP adresidir. Broker kullanıcı bilgilerini değiştirirseniz URL’yi aynı değerlerle güncelleyin.
 - `JWT_KEY` en az 32 baytlık imza anahtarıdır. Üretimde benzersiz, yüksek entropili bir değer ve `SECURE_COOKIES=true` gerekir.
 - `WEB_ORIGINS` virgülle ayrılan müşteri ve yönetim origin’leridir. İlk origin şifre sıfırlama bağlantısına yazılır. `NUXT_PUBLIC_API_BASE` iki web uygulamasının tarayıcıdan ulaştığı API adresidir. Üretimde frontendlere ve API’ye aynı site altında HTTPS adresleri verin.
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_FROM`, `SMTP_USERNAME`, `SMTP_PASSWORD` e-posta çıkışı içindir. Yerelde Mailpit gelen kutusunu kullanın.
 - `ASPNETCORE_ENVIRONMENT=Production`, `DEMO_SEED=false` ayarlarıyla üretim kullanıcısı oluşturmak için ilk başlatmada `BOOTSTRAP_EMAIL` ve `BOOTSTRAP_PASSWORD` sağlayın. İlk SuperAdmin oluşturulduktan sonra bootstrap değişkenlerini kaldırın.
 - `DATABASE_MIGRATE=true` API açılırken EF Core migration uygular. Üretimde migration’ı tek dağıtım adımıyla uygulayıp çoğaltılan API örneklerinde `DATABASE_MIGRATE=false` kullanın. Migration rolü `btree_gist` eklentisini oluşturabilmelidir veya eklenti önceden kurulmuş olmalıdır.
 
@@ -140,7 +137,7 @@ dotnet test backend/Stayora.slnx
 npm ci
 npm run typecheck
 npm run build
-STAYORA_REDIS_CLI='docker compose exec -T redis redis-cli' STAYORA_MAILPIT=http://localhost:8025 node scripts/integration.mjs
+STAYORA_REDIS_CLI='docker compose exec -T redis redis-cli' node scripts/integration.mjs
 ```
 
 Entegrasyon testi seed etkin bir yerel sistem gerektirir ve örnek test kayıtları oluşturur. İsteğe bağlı `STAYORA_API` değişkeni farklı bir API adresi seçer. `STAYORA_REDIS_CLI` verilirse test, otel detayındaki cache isabetini Redis sayaçlarından doğrular. Worker yayınları ve ölü mektuplar RabbitMQ yönetim panelindeki `stayora.events` ve `stayora.events.dead` kuyruklarında izlenebilir.

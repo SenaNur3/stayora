@@ -188,7 +188,7 @@ app.MapGet("/health/rabbitmq", async (CancellationToken ct) =>
 });
 
 var api = app.MapGroup("/api/v1");
-api.MapIdentity(origins, demo);
+api.MapIdentity(origins);
 api.MapCatalog();
 api.MapReservations();
 api.MapAdmin();
@@ -200,6 +200,7 @@ using (var scope = app.Services.CreateScope())
     if (demo)
     {
         await DemoData.SeedAsync(db);
+        await DemoData.ExtendCatalogAsync(db);
         await BlogSeed.AddAsync(db);
     }
     else if (config["Bootstrap:Email"] is { Length: > 0 } email)

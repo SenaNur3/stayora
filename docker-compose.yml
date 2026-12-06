@@ -48,16 +48,6 @@ services:
       retries: 12
       start_period: 15s
     restart: unless-stopped
-  mailpit:
-    image: axllent/mailpit:v1.29
-    ports:
-      - "127.0.0.1:8025:8025"
-    healthcheck:
-      test: ["CMD", "/mailpit", "readyz"]
-      interval: 8s
-      timeout: 4s
-      retries: 10
-    restart: unless-stopped
   stayora-api:
     build:
       context: backend
@@ -75,12 +65,6 @@ services:
       Supabase__Url: ${SUPABASE_URL:-}
       Supabase__ServiceRoleKey: ${SUPABASE_SERVICE_ROLE_KEY:-}
       Supabase__Bucket: ${SUPABASE_BUCKET:-hotel-media}
-      Smtp__Host: ${SMTP_HOST:-mailpit}
-      Smtp__Port: ${SMTP_PORT:-1025}
-      Smtp__UseTls: ${SMTP_TLS:-false}
-      Smtp__From: ${SMTP_FROM:-noreply@stayora.demo}
-      Smtp__Username: ${SMTP_USERNAME:-}
-      Smtp__Password: ${SMTP_PASSWORD:-}
       Bootstrap__Email: ${BOOTSTRAP_EMAIL:-}
       Bootstrap__Password: ${BOOTSTRAP_PASSWORD:-}
     ports:

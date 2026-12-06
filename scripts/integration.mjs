@@ -154,19 +154,4 @@ await check('Tesis CRUD ve Redis cache invalidation', async () => {
     await request(path, { expected: 404 })
   }
 })
-if (process.env.STAYORA_MAILPIT) {
-  await check('Mailpit üzerinden şifre sıfırlama', async () => {
-    await request('/auth/forgot-password', { method: 'POST', body: { email: customer.email }, expected: 202 })
-    const inbox = process.env.STAYORA_MAILPIT.replace(/\/$/, '')
-    const list = await fetch(`${inbox}/api/v1/messages`).then(r => r.json())
-    const reset = list.messages.find(mail => mail.To.some(to => to.Address === customer.email))
-    assert.ok(reset, 'Şifre yenileme e-postası bulunamadı.')
-    const mail = await fetch(`${inbox}/api/v1/message/${reset.ID}`).then(r => r.json())
-    const link = new URL(mail.Text.trim())
-    const body = { email: customer.email, token: link.searchParams.get('token'), password: 'ResetIntegration456!' }
-    await request('/auth/reset-password', { method: 'POST', body, expected: 204 })
-    await request('/auth/reset-password', { method: 'POST', body, expected: 400 })
-    assert.ok(await login(customer.email, body.password))
-  })
-}
 console.log(`${tests.length} entegrasyon kontrolü başarılı.`)

@@ -5,8 +5,6 @@ namespace Stayora.Application;
 
 public record RegisterInput(string Name, string Email, string Password);
 public record LoginInput(string Email, string Password);
-public record ForgotInput(string Email);
-public record ResetInput(string Email, string Token, string Password);
 public record ChangePasswordInput(string CurrentPassword, string Password);
 public record ProfileInput(string Name, string? Phone);
 public record StaffInput(string Name, string Email, string Password, Role Role);

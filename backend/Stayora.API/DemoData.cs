@@ -128,4 +128,52 @@ public static class DemoData
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
     }
+
+    public static async Task ExtendCatalogAsync(StayoraDb db)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(8610304)");
+        (string Name, string Slug, string City, string District, string Description, string Photo)[] hotels =
+        [
+            ("Lodos Alaçatı", "lodos-alacati", "İzmir", "Alaçatı", "Taş sokaklara açılan avluda sakin bir konaklama.", "1566073771259-6a8506099945"),
+            ("Defne Bahçe", "defne-bahce", "Antalya", "Kaş", "Akşam yürüyüşleri için merkeze yakın, küçük bahçeli bir tesis.", "1455587734955-081b22074882"),
+            ("Kıyı Yalıkavak", "kiyi-yalikavak", "Bodrum", "Yalıkavak", "Marina çevresini keşfetmek isteyenler için sahile yakın odalar.", "1571896349842-33c89424de2d"),
+            ("Peribacası Avlu", "peribacasi-avlu", "Kapadokya", "Ortahisar", "Taş avlu çevresinde düzenlenmiş odalar ve kasaba yürüyüşleri.", "1564501049412-61c2a3083791"),
+            ("Yeldeğirmeni Konak", "yeldegirmeni-konak", "İstanbul", "Kadıköy", "Kadıköy’ün kafelerine ve vapur iskelesine yakın bir şehir oteli.", "1542314831-068cd1dbfeeb"),
+            ("Kelebek Vadisi Evi", "kelebek-vadisi-evi", "Fethiye", "Faralya", "Doğa yürüyüşleri ve açık hava kahvaltıları için sakin bir konum.", "1540541338287-41700207dee6"),
+            ("Çınar Termal Konak", "cinar-termal-konak", "Bursa", "Çekirge", "Tarihi semti keşfetmek için merkezi bir konaklama.", "1561501900-3701fa6a0864"),
+            ("Sığacık Avlu", "sigacik-avlu", "İzmir", "Sığacık", "Kaleiçi sokaklarına ve limana yakın küçük bir konak.", "1566073771259-6a8506099945")
+        ];
+        var slugs = hotels.Select(h => h.Slug).ToArray();
+        var existing = await db.Hotels.Where(h => slugs.Contains(h.Slug)).Select(h => h.Slug).ToListAsync();
+        static string Image(string id) => $"https://images.unsplash.com/photo-{id}?auto=format&fit=crop&w=1400&q=82";
+        for (var i = 0; i < hotels.Length; i++)
+        {
+            var item = hotels[i];
+            if (existing.Contains(item.Slug)) continue;
+            var hotel = new Hotel
+            {
+                Name = item.Name, Slug = item.Slug, City = item.City, Address = $"{item.District}, {item.City}",
+                Type = "Butik otel", Description = item.Description, Stars = 4,
+                Amenities = ["Wi-Fi", "Kahvaltı"], Gallery = [new(0, Image(item.Photo))]
+            };
+            db.Hotels.Add(hotel);
+            db.Rooms.AddRange(
+                new Room
+                {
+                    HotelId = hotel.Id, Name = "Çift Kişilik Oda", Bed = "Çift kişilik yatak", Capacity = 2,
+                    Description = "İki misafir için özel banyolu oda.", Price = 2350 + i * 170,
+                    Gallery = [new(0, Image("1578683010236-d716f9a3f461"))], Facilities = [new("Wi-Fi")]
+                },
+                new Room
+                {
+                    HotelId = hotel.Id, Name = "Aile Odası", Bed = "Bir çift ve iki tek kişilik yatak", Capacity = 4,
+                    Description = "Aileler için oturma alanı bulunan oda.", Price = 3450 + i * 170,
+                    Gallery = [new(0, Image("1618773928121-c32242e63f39"))], Facilities = [new("Wi-Fi"), new("Kahvaltı")]
+                });
+        }
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+    }
+
 }

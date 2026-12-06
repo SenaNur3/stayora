@@ -105,9 +105,22 @@ async function read(id: string) {
 
 <template>
   <div class="shell page">
-    <div class="row-between"><div><div class="eyebrow">Müşteri paneli</div><h1>Hesabım</h1></div><button v-if="session.user" class="quiet small" :disabled="working" @click="signOut">Çıkış yap</button></div>
-    <nav v-if="session.user" class="tabs" aria-label="Hesap bölümleri"><NuxtLink v-for="(label, value) in tabs" :key="value" class="quiet small" :class="{ active: tab === value }" :to="{ path: '/account', query: { tab: value } }">{{ label }}</NuxtLink></nav>
-    <div class="stack">
+    <header class="account-header">
+      <div class="account-identity">
+        <span v-if="session.user" class="account-avatar" aria-hidden="true">{{ session.user.name.trim().slice(0, 1).toLocaleUpperCase('tr-TR') }}</span>
+        <div>
+          <h1>Hesabım</h1>
+          <p v-if="session.user">{{ session.user.name }}</p>
+        </div>
+      </div>
+      <button v-if="session.user" class="quiet small" :disabled="working" @click="signOut">Çıkış yap</button>
+    </header>
+    <nav v-if="session.user" class="account-nav" aria-label="Hesap bölümleri">
+      <NuxtLink v-for="(label, value) in tabs" :key="value" :aria-current="tab === value ? 'page' : undefined"
+        :to="{ path: '/account', query: { tab: value } }">{{ label }}</NuxtLink>
+    </nav>
+    <section class="account-content stack" aria-labelledby="account-section-title">
+      <h2 id="account-section-title">{{ tabs[tab] === 'Şifre' ? 'Şifre güvenliği' : tabs[tab] }}</h2>
       <p v-if="feedback" class="status-note" role="status">{{ feedback }}</p><p v-if="warning" class="status-note error" role="alert">{{ warning }}</p>
       <div v-if="busy" class="skeleton" />
       <template v-else-if="session.user">
@@ -130,10 +143,9 @@ async function read(id: string) {
           <div v-if="hotels.length" class="hotel-grid"><HotelTile v-for="hotel in hotels" :key="hotel.id" :hotel="hotel" /></div><p v-else class="muted">Henüz favori oteliniz yok.</p>
         </template>
         <template v-else-if="tab === 'notifications'">
-          <div class="row-between"><h2>Bildirimler</h2><button class="quiet small" @click="load">Yenile</button></div>
+          <div><button class="quiet small" @click="load">Bildirimleri yenile</button></div>
           <p v-if="!notices?.items.length" class="muted">Henüz bildiriminiz yok.</p>
-          <article v-for="notice in notices?.items" :key="notice.id" class="surface row-between notification"
-            :class="{ 'notification-unread': !notice.readAt }">
+          <article v-for="notice in notices?.items" :key="notice.id" class="surface row-between notification">
             <div>
               <span v-if="!notice.readAt" class="notification-badge">Yeni</span>
               <p>{{ notice.message }}</p>
@@ -146,14 +158,40 @@ async function read(id: string) {
         <form v-else-if="tab === 'profile'" class="surface form" @submit.prevent="editProfile"><h3>Profil bilgileri</h3><p class="muted">{{ session.user.email }}</p><label>Ad soyad<input v-model.trim="profile.name" required maxlength="100"></label><label>Telefon<input v-model.trim="profile.phone" type="tel" maxlength="30"></label><button class="button" :disabled="working">Kaydet</button></form>
         <form v-else class="surface form" @submit.prevent="editPassword"><h3>Şifre değiştir</h3><label>Mevcut şifre<input v-model="password.currentPassword" type="password" autocomplete="current-password" required></label><label>Yeni şifre<input v-model="password.password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><button class="button" :disabled="working">Şifreyi güncelle</button></form>
       </template>
-    </div>
+    </section>
     <Teleport to="body"><div v-if="cancellation" class="overlay" role="dialog" aria-modal="true" aria-label="Rezervasyonu iptal et" @click.self="cancellation = undefined" @keydown.esc="cancellation = undefined"><div class="surface"><h3>{{ cancellation.number }} iptal edilsin mi?</h3><div class="row-between"><button class="quiet" @click="cancellation = undefined">Vazgeç</button><button class="button" @click="cancel">İptali onayla</button></div></div></div></Teleport>
   </div>
 </template>
 
 <style scoped>
+.account-header {
+  background: linear-gradient(120deg, #133b34, #236353);
+  border-radius: 18px;
+  color: #fff;
+  padding: clamp(18px, 4vw, 34px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+.account-identity { display: flex; align-items: center; gap: clamp(12px, 3vw, 22px); min-width: 0; }
+.account-avatar {
+  flex: 0 0 auto; display: grid; place-items: center; width: clamp(46px, 8vw, 68px); aspect-ratio: 1;
+  border-radius: 50%; background: #deefe7; color: #183e35; font-weight: 700; font-size: 24px;
+}
+.account-header h1 { font-size: clamp(32px, 5vw, 48px); }
+.account-header p { margin-top: 6px; color: #dceee7; }
+.account-nav {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-block: 16px 24px; padding: 7px;
+  border-radius: 12px; border: 1px solid var(--line); background: white;
+}
+.account-nav a { padding: 9px 12px; border-radius: 8px; font-size: 14px; font-weight: 700; }
+.account-nav a:hover { background: #edf5ef; }
+.account-nav a[aria-current='page'] { background: var(--green); color: #fff; }
+.account-content h2 { font-size: clamp(25px, 4vw, 35px); }
+
 .notification { flex-wrap: wrap; }
-.notification-unread { background: #fff5d5; border-color: #deb757; border-inline-start: 4px solid #c38616; }
 .notification-badge {
   display: inline-block;
   margin-bottom: 5px;

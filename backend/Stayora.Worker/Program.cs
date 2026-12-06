@@ -65,11 +65,7 @@ sealed class EventWorker(IServiceScopeFactory scopes, IConfiguration config, Wor
                     "HotelCreated" => $"Yeni tesis eklendi: {message.Reference}.",
                     _ => throw new JsonException("Unknown event type")
                 };
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    INSERT INTO stayora."Notifications" ("Id","UserId","Type","Message","CreatedAt")
-                    VALUES ({message.Id},{message.UserId},{message.Type},{body},{message.CreatedAt})
-                    ON CONFLICT ("Id") DO NOTHING
-                    """, ct);
+                await InsertNotificationAsync(db, message, body, ct);
                 await receiver.BasicAckAsync(delivery.DeliveryTag, false, ct);
                 logger.LogInformation("Processed {EventType} {EventId}", message.Type, message.Id);
             }
@@ -106,4 +102,12 @@ sealed class EventWorker(IServiceScopeFactory scopes, IConfiguration config, Wor
             if (batch.Count < 20) await Task.Delay(TimeSpan.FromSeconds(1), ct);
         }
     }
+
+    private static Task<int> InsertNotificationAsync(StayoraDb db, OutboxMessage message, string body, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO stayora."Notifications" ("Id","UserId","Type","Message","CreatedAt")
+            VALUES ({message.Id},{message.UserId},{message.Type},{body},{message.CreatedAt})
+            ON CONFLICT ("Id") DO NOTHING
+            """, ct);
+
 }
